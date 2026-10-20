@@ -152,3 +152,13 @@ The platform manages the bot's webhook for you, derived from your deployed
 `handlers/*`, and refreshes it on `push`. If it ever drifts — e.g. someone called
 `setWebhook` with the raw bot token — `npx tgcloud webhook` shows the mismatch and
 `npx tgcloud webhook sync` repairs it.
+
+## RateNexa implementation rules
+
+- Keep USD as the single internal conversion pivot.
+- Start independent provider requests together and batch CoinGecko IDs.
+- Use `Decimal` for user amounts and prices; never use JavaScript floating point for the conversion formula.
+- Read rates from SQLite cache first and keep provider timestamps distinct from fetch timestamps.
+- Runtime code must remain Telegram Serverless native: `sdk`, `sdk/db`, documented fetch, and relative `.js` imports only.
+- Never hardcode API keys or tokens. Do not claim live verification without a live runtime check.
+- Run `npm test`, `npm run check`, and `npm run lint` before deployment. Deploy and migrations require an explicit operator action.

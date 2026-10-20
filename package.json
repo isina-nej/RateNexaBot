@@ -1,12 +1,16 @@
 {
   "name": "RateNexaBot",
   "private": true,
+  "type": "module",
   "devDependencies": {
     "@tgcloud/cli": "^0.2.0"
   },
   "scripts": {
     "deploy": "tgcloud push",
     "status": "tgcloud status",
-    "run": "tgcloud run"
+    "run": "tgcloud run",
+    "test": "node --test tests/unit/*.test.js",
+    "check": "find tgcloud tests -name '*.js' -print0 | xargs -0 -n1 node --check",
+    "lint": "npm run check"
   }
 }
