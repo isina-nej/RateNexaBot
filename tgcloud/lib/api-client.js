@@ -14,7 +14,14 @@ export async function getJson(url, { headers = {}, timeoutMs = 8000, retries = 1
       if (!response.ok) {
         const error = new Error(`Provider HTTP ${response.status}`);
         error.status = response.status;
-        if (response.status === 429 || response.status >= 500) { lastError = error; continue; }
+        if (response.status === 408 || response.status === 429 || response.status >= 500) {
+          lastError = error;
+          if (attempt < retries) {
+            const retryAfter = Number(response.headers?.get?.('retry-after') || 0);
+            await new Promise((resolve) => setTimeout(resolve, Math.min(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 100 * (attempt + 1), 2000)));
+          }
+          continue;
+        }
         throw error;
       }
       const body = await response.json();

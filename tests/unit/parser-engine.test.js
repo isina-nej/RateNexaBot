@@ -41,3 +41,9 @@ test('provider adapters normalize Frankfurter reciprocals and batch CoinGecko ID
   assert.match(requested, /ids=bitcoin%2Cethereum/);
   assert.equal(crypto.get('ethereum').usdPrice, '2500');
 });
+
+test('provider adapters reject incomplete or invalid responses', async () => {
+  await assert.rejects(() => fetchFiatUsdPrices(['EUR'], async () => ({ rate: 0.8 })));
+  await assert.rejects(() => fetchFiatUsdPrices(['EUR'], async () => [{ quote: 'EUR', rate: 0 }]));
+  await assert.rejects(() => fetchCryptoUsdPrices(['bitcoin'], { fetcher: async () => ({}) }));
+});

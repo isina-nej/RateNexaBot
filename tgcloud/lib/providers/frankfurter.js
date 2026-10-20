@@ -14,7 +14,9 @@ export async function fetchFiatUsdPrices(codes, fetcher = getJson) {
     for (const row of data) {
       const code = String(row.quote || '').toUpperCase();
       if (!quotes.includes(code) || row.rate === null || row.rate === undefined) continue;
-      const usdPrice = Decimal.one().div(Decimal.from(String(row.rate)), 30).toString();
+      const sourceRate = Decimal.from(String(row.rate));
+      if (!sourceRate.isPositive()) throw new Error(`Invalid fiat rate: ${code}`);
+      const usdPrice = Decimal.one().div(sourceRate, 30).toString();
       result.set(code, { assetId: code, symbol: code, usdPrice, provider: 'frankfurter', providerUpdatedAt: row.date || null });
     }
     for (const code of quotes) if (!result.has(code)) throw new Error(`Missing fiat rate: ${code}`);

@@ -27,3 +27,14 @@ export async function fetchCoinList({ apiKey = '', fetcher = getJson } = {}) {
     return data;
   } catch (error) { throw providerError(error, 'CoinGecko'); }
 }
+
+export async function searchCryptoAssets(query, { apiKey = '', fetcher = getJson } = {}) {
+  const text = String(query || '').trim();
+  if (!text || text.length > 80) return [];
+  try {
+    const headers = apiKey ? { 'x-cg-demo-api-key': apiKey } : {};
+    const data = await fetcher(`${COINGECKO_BASE}/search?query=${encodeURIComponent(text)}`, { headers });
+    if (!Array.isArray(data?.coins)) throw new Error('CoinGecko search response must contain coins');
+    return data.coins.filter((coin) => coin?.id && coin?.symbol && coin?.name).slice(0, 20);
+  } catch (error) { throw providerError(error, 'CoinGecko'); }
+}

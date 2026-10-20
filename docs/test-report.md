@@ -1,3 +1,3 @@
 # Test report
 
-`npm test` currently passes six unit tests covering exact decimal multiplication/division, localized digits, parser aliases, USD-pivot conversion, parallel provider scheduling, provider normalization/batching, same-asset short-circuiting, invalid values, and division by zero. No live provider or production database test was run.
+`npm test` currently passes 57 unit tests covering decimal bounds and rounding, localized/magnitude parsing, natural aliases and price questions, provider validation, dynamic catalog normalization, ambiguous search, USD-pivot conversion, parallel scheduling, cache hits, concurrent lease refresh, favorites/history/session helpers, and failure paths. No live provider or production database test was run.

@@ -17,4 +17,4 @@ npx tgcloud diff
 
 Deploying or migrating is intentionally not part of the test workflow. Set up a CoinGecko Demo API key through the platform's supported secret/configuration mechanism before enabling crypto prices. Never commit credentials.
 
-The current MVP includes `/start`, `/help`, `/convert`, direct conversion messages, inline query handling, the USD-pivot conversion engine, provider adapters, decimal arithmetic, a SQLite schema, and rate caching. Favorites/history/session tables are ready for the next handler iteration; their user flows are not yet wired. IRR and IRT are deliberately inactive until a documented free-market provider is approved.
+The current implementation includes `/start`, `/help`, `/convert`, direct and guided conversion, dynamic fiat discovery, on-demand CoinGecko search, ambiguity-safe asset search, inline queries, favorites, bounded history, SQLite sessions, lease-based cache refresh, provider rate limiting, and the USD-pivot conversion engine. IRR and IRT remain explicitly unavailable until a licensed free-market provider is configured; no official-rate fallback is used.
