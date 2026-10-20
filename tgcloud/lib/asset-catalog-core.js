@@ -1,6 +1,6 @@
 export function normalizeFiatCatalog(payload) {
   const entries = Array.isArray(payload)
-    ? payload.map((row) => [row.code || row.symbol || row.id, row.name || row.currency || row.code])
+    ? payload.map((row) => [row.iso_code || row.code || row.symbol || row.id, row.name || row.currency || row.code || row.iso_code])
     : Object.entries(payload || {});
   return entries.filter(([code, name]) => code && name).map(([code, name]) => ({
     id: String(code).toUpperCase(), providerId: String(code).toUpperCase(), symbol: String(code).toUpperCase(), name: String(name), localizedName: null,

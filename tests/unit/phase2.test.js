@@ -44,6 +44,7 @@ test('asset search supports pagination', () => {
 
 test('catalog normalizers preserve fiat codes and crypto network metadata', () => {
   assert.equal(normalizeFiatCatalog({ AED: 'UAE Dirham', SAR: 'Saudi Riyal' })[0].symbol, 'AED');
+  assert.equal(normalizeFiatCatalog([{ iso_code: 'AED', name: 'United Arab Emirates Dirham' }])[0].symbol, 'AED');
   const [coin] = normalizeCryptoSearchResults([{ id: 'token', symbol: 'tok', name: 'Token', platforms: { ethereum: '0xabc' } }]);
   assert.deepEqual({ network: coin.network, contractAddress: coin.contractAddress }, { network: 'ethereum', contractAddress: '0xabc' });
 });
