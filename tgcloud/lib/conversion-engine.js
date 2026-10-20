@@ -1,8 +1,10 @@
 import { Decimal } from './decimal.js';
 import { createAssetRegistry } from './asset-registry.js';
+import { fetchFiatUsdPrices } from './providers/frankfurter.js';
+import { fetchCryptoUsdPrices } from './providers/coingecko.js';
 
-const defaultFiatFetcher = (...args) => import('./providers/frankfurter.js').then((module) => module.fetchFiatUsdPrices(...args));
-const defaultCryptoFetcher = (...args) => import('./providers/coingecko.js').then((module) => module.fetchCryptoUsdPrices(...args));
+const defaultFiatFetcher = (codes) => fetchFiatUsdPrices(codes);
+const defaultCryptoFetcher = (ids, options) => fetchCryptoUsdPrices(ids, options);
 
 export function createMemoryRateCache(initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -14,7 +16,7 @@ export function createMemoryRateCache(initial = {}) {
 }
 
 export function createConversionEngine({ registry = createAssetRegistry(), cache = createMemoryRateCache(), fiatFetcher = defaultFiatFetcher, cryptoFetcher = defaultCryptoFetcher, cryptoApiKey = '', beforeFetch = async () => {}, now = () => Date.now() } = {}) {
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const sleep = (ms) => typeof setTimeout === 'function' ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
   async function loadGroup(missing, fetcher, lockKey, ttl, fetchOptions = undefined, provider = 'unknown') {
     if (!missing.length) return new Map();
     const readFresh = async () => {

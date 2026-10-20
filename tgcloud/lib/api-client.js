@@ -1,16 +1,16 @@
 const ALLOWED_HOSTS = new Set(['api.frankfurter.dev', 'api.coingecko.com', 'pro-api.coingecko.com']);
-const platformFetch = (...args) => import('sdk').then(({ fetch }) => fetch(...args));
+const delay = (ms) => typeof setTimeout === 'function' ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
 
-export async function getJson(url, { headers = {}, timeoutMs = 8000, retries = 1 } = {}) {
-  const parsed = new URL(url);
-  if (parsed.protocol !== 'https:' || !ALLOWED_HOSTS.has(parsed.hostname)) throw new Error('Provider URL is not allowed');
+export async function getJson(url, { headers = {}, timeoutMs = 8000, retries = 1, requester = globalThis.fetch } = {}) {
+  const match = String(url).match(/^https:\/\/([^/]+)(?:\/|$)/i);
+  if (!match || !ALLOWED_HOSTS.has(match[1].toLowerCase())) throw new Error('Provider URL is not allowed');
+  if (typeof requester !== 'function') throw new Error('Runtime fetch is unavailable');
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
-      const response = await Promise.race([
-        platformFetch(url, { headers }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Provider timeout')), timeoutMs)),
-      ]);
+      const response = typeof setTimeout === 'function'
+        ? await Promise.race([requester(url, { headers }), new Promise((_, reject) => setTimeout(() => reject(new Error('Provider timeout')), timeoutMs))])
+        : await requester(url, { headers });
       if (!response.ok) {
         const error = new Error(`Provider HTTP ${response.status}`);
         error.status = response.status;
@@ -18,7 +18,7 @@ export async function getJson(url, { headers = {}, timeoutMs = 8000, retries = 1
           lastError = error;
           if (attempt < retries) {
             const retryAfter = Number(response.headers?.get?.('retry-after') || 0);
-            await new Promise((resolve) => setTimeout(resolve, Math.min(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 100 * (attempt + 1), 2000)));
+            await delay(Math.min(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 100 * (attempt + 1), 2000));
           }
           continue;
         }

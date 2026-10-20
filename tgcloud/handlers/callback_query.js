@@ -1,4 +1,4 @@
-import { api } from 'sdk';
+import { api, fetch as sdkFetch } from 'sdk';
 import { db } from 'sdk/db';
 import { users } from '../schema.js';
 import { createAssetRegistry } from '../lib/asset-registry.js';
@@ -6,8 +6,11 @@ import { addFavorite, listFavorites, removeFavorite } from '../lib/favorites.js'
 import { clearHistory, listHistory } from '../lib/history.js';
 import { loadAssetCatalog, syncFiatCatalog } from '../lib/asset-catalog.js';
 import { saveSession } from '../lib/sessions.js';
+import { getJson } from '../lib/api-client.js';
+import { fetchFiatCurrencies } from '../lib/providers/frankfurter.js';
 
 const registry = createAssetRegistry();
+const runtimeJson = (url, options = {}) => getJson(url, { ...options, requester: sdkFetch });
 let loadedAt = 0;
 const menu = { inline_keyboard: [[{ text: '💱 تبدیل ارز', callback_data: 'convert' }, { text: '🪙 قیمت رمزارزها', callback_data: 'crypto' }], [{ text: '⭐ علاقه‌مندی‌ها', callback_data: 'favorites' }, { text: '🕘 تاریخچه', callback_data: 'history' }], [{ text: '❓ راهنما', callback_data: 'help' }]] };
 const prompts = {
@@ -34,7 +37,7 @@ export default async function (query) {
     return answer(query, 'ارز مبدأ را بفرست (مثلاً USD یا BTC):');
   }
   if (action === 'fiat') {
-    try { registry.addMany(await syncFiatCatalog()); } catch { return answer(query, 'فهرست ارزهای رسمی فعلاً در دسترس نیست.'); }
+    try { registry.addMany(await syncFiatCatalog({ fetcher: () => fetchFiatCurrencies(runtimeJson) })); } catch { return answer(query, 'فهرست ارزهای رسمی فعلاً در دسترس نیست.'); }
     const rows = registry.assets.filter((item) => item.assetType === 'FIAT' && item.isActive).slice(0, 40);
     const buttons = [];
     for (let index = 0; index < rows.length; index += 2) buttons.push(rows.slice(index, index + 2).map((item) => ({ text: `${item.symbol} — ${item.name}`, callback_data: `quick:${item.symbol}` })));

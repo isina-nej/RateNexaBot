@@ -2,7 +2,7 @@
 // Telegram update type; the platform calls the default export with the matching
 // payload (here, a Message). The full update is available as `ctx.update`.
 
-import { api } from 'sdk';
+import { api, fetch as sdkFetch } from 'sdk';
 import { db, eq } from 'sdk/db';
 import { users, conversionHistory } from '../schema.js';
 import { parseConversionQuery } from '../lib/query-parser.js';
@@ -15,10 +15,16 @@ import { listHistory, trimHistory } from '../lib/history.js';
 import { loadSession, saveSession, clearSession } from '../lib/sessions.js';
 import { Decimal } from '../lib/decimal.js';
 import { createDatabaseRateLimiter } from '../lib/rate-limiter.js';
+import { getJson } from '../lib/api-client.js';
+import { fetchFiatUsdPrices, fetchFiatCurrencies } from '../lib/providers/frankfurter.js';
+import { fetchCryptoUsdPrices, searchCryptoAssets } from '../lib/providers/coingecko.js';
 
 const registry = createAssetRegistry();
 const limiter = createDatabaseRateLimiter({ limits: { frankfurter: { limit: 60, windowMs: 60_000 }, coingecko: { limit: 30, windowMs: 60_000 } } });
-const engine = createConversionEngine({ registry, cache: createDatabaseRateCache(), beforeFetch: ({ provider }) => limiter.consume(provider) });
+const runtimeJson = (url, options = {}) => getJson(url, { ...options, requester: sdkFetch });
+const engine = createConversionEngine({ registry, cache: createDatabaseRateCache(), fiatFetcher: (codes) => fetchFiatUsdPrices(codes, runtimeJson), cryptoFetcher: (ids, options) => fetchCryptoUsdPrices(ids, { ...options, fetcher: runtimeJson }), beforeFetch: ({ provider }) => limiter.consume(provider) });
+const syncDynamicFiat = () => syncFiatCatalog({ fetcher: () => fetchFiatCurrencies(runtimeJson) });
+const discoverDynamicCrypto = (query) => discoverCryptoCatalog(query, { searcher: (value, options) => searchCryptoAssets(value, { ...options, fetcher: runtimeJson }) });
 let catalogLoadedAt = 0;
 const keyboard = { inline_keyboard: [[{ text: '💱 تبدیل ارز', callback_data: 'convert' }, { text: '🪙 قیمت رمزارزها', callback_data: 'crypto' }], [{ text: '🌍 نرخ ارزهای جهانی', callback_data: 'fiat' }], [{ text: '⭐ علاقه‌مندی‌ها', callback_data: 'favorites' }, { text: '🕘 تاریخچه', callback_data: 'history' }], [{ text: '⚙️ تنظیمات', callback_data: 'settings' }, { text: '❓ راهنما', callback_data: 'help' }]] };
 const unavailableTargetKeyboard = { inline_keyboard: [[{ text: '🇺🇸 تغییر مقصد به USD', callback_data: 'setdefault:USD' }, { text: '🇪🇺 تغییر مقصد به EUR', callback_data: 'setdefault:EUR' }], [{ text: '⚙️ تنظیمات', callback_data: 'settings' }]] };
@@ -52,10 +58,10 @@ async function discoverUnknownAssets(values) {
   await hydrateRegistry();
   const unknown = values.filter((value) => !registry.resolve(value) && registry.matches(value).length === 0);
   if (!unknown.length) return;
-  try { registry.addMany(await syncFiatCatalog()); } catch { /* provider failure is handled by the conversion path */ }
+  try { registry.addMany(await syncDynamicFiat()); } catch { /* provider failure is handled by the conversion path */ }
   for (const value of unknown) {
     if (registry.resolve(value)) continue;
-    try { registry.addMany(await discoverCryptoCatalog(value)); } catch { /* no synthetic asset is created */ }
+    try { registry.addMany(await discoverDynamicCrypto(value)); } catch { /* no synthetic asset is created */ }
   }
 }
 async function preferredTarget(telegramId) {
