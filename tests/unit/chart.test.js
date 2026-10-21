@@ -13,6 +13,8 @@ test('asset chart builds a seven-point QuickChart image URL', async () => {
   assert.match(url, /width=1200/);
   assert.match(url, /height=675/);
   assert.match(url, /version=4/);
+  const config = JSON.parse(decodeURIComponent(new URL(url).searchParams.get('c')));
+  assert.equal(config.data.datasets[1].data.some((point) => point === null), false);
 });
 
 test('asset chart returns no image when history is too short', async () => {

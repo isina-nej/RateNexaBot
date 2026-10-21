@@ -10,7 +10,7 @@ function historySymbol(asset) {
 
 function chartUrl(rows, title) {
   const candles = rows.map((row) => ({ x: row.t, o: Number(row.open), h: Number(row.high), l: Number(row.low), c: Number(row.close) }));
-  const movingAverage = rows.map((row, index) => index < 2 ? null : { x: row.t, y: rows.slice(index - 2, index + 1).reduce((sum, item) => sum + Number(item.close), 0) / 3 });
+  const movingAverage = rows.map((row, index) => index < 2 ? null : { x: row.t, y: rows.slice(index - 2, index + 1).reduce((sum, item) => sum + Number(item.close), 0) / 3 }).filter(Boolean);
   const config = { type: 'candlestick', data: { datasets: [{ label: 'OHLC', data: candles, color: { up: '#16a34a', down: '#dc2626', unchanged: '#6b7280' } }, { type: 'line', label: 'MA3', data: movingAverage, borderColor: '#2563eb', borderWidth: 3, pointRadius: 0, spanGaps: false, yAxisID: 'price' }] }, options: { plugins: { legend: { display: true, labels: { color: '#111827' } }, title: { display: true, text: `${title} · ۷ روز · کندل + MA3`, color: '#111827', font: { size: 24, weight: 'bold' } } }, scales: { x: { type: 'time', ticks: { color: '#374151' }, grid: { display: false } }, price: { position: 'left', ticks: { color: '#374151' }, grid: { color: '#e5e7eb' } } } } };
   return `https://quickchart.io/chart?width=1200&height=675&devicePixelRatio=2&format=png&version=4&c=${encodeURIComponent(JSON.stringify(config))}`;
 }
