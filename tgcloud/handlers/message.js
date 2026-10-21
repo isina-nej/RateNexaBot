@@ -30,7 +30,7 @@ const discoverDynamicCrypto = (query) => discoverCryptoCatalog(query, { searcher
 let catalogLoadedAt = 0;
 const keyboard = { inline_keyboard: [[{ text: '💱 تبدیل ارز', callback_data: 'convert' }, { text: '🪙 قیمت رمزارزها', callback_data: 'crypto' }], [{ text: '🌍 نرخ ارزهای جهانی', callback_data: 'fiat' }], [{ text: '⭐ علاقه‌مندی‌ها', callback_data: 'favorites' }, { text: '🕘 تاریخچه', callback_data: 'history' }], [{ text: '⚙️ تنظیمات', callback_data: 'settings' }, { text: '❓ راهنما', callback_data: 'help' }]] };
 const unavailableTargetKeyboard = { inline_keyboard: [[{ text: '🇺🇸 تغییر مقصد به USD', callback_data: 'setdefault:USD' }, { text: '🇪🇺 تغییر مقصد به EUR', callback_data: 'setdefault:EUR' }], [{ text: '⚙️ تنظیمات', callback_data: 'settings' }]] };
-function sendReply(message, payload) { return api.sendMessage({ ...payload, ...(message?.message_id ? { reply_to_message_id: message.message_id } : {}) }); }
+function sendReply(message, payload) { return api.sendMessage({ ...payload, ...(message?.message_id ? { reply_to_message_id: message.message_id, allow_sending_without_reply: true } : {}) }); }
 function isGroupMessage(message) { return message?.chat?.type === 'group' || message?.chat?.type === 'supergroup'; }
 async function reactToValidMessage(message) {
   if (!isGroupMessage(message) || !message.message_id || typeof api.setMessageReaction !== 'function') return;
@@ -54,7 +54,10 @@ async function sendConversionReply(message, result) {
   const [sourceData, targetData] = await Promise.all([sourcePromise.catch(() => null), targetPromise.catch(() => null)]);
   const trends = { source: sourceData?.trend, target: targetData?.trend };
   const caption = formatResult(result, trends);
-  if (sourceData?.photo) return api.sendPhoto({ chat_id: message.chat.id, photo: sourceData.photo, caption, parse_mode: 'HTML', reply_markup: resultKeyboard(result), ...(message.message_id ? { reply_to_message_id: message.message_id } : {}) });
+  if (sourceData?.photo) {
+    try { return await api.sendPhoto({ chat_id: message.chat.id, photo: sourceData.photo, caption, parse_mode: 'HTML', reply_markup: resultKeyboard(result), ...(message.message_id ? { reply_to_message_id: message.message_id, allow_sending_without_reply: true } : {}) }); }
+    catch { /* a chart fetch/send failure must fall back to the text result */ }
+  }
   return sendReply(message, { chat_id: message.chat.id, text: caption, parse_mode: 'HTML', reply_markup: resultKeyboard(result) });
 }
 async function recordConversion(message, result) {
@@ -131,8 +134,9 @@ export default async function (message) {
     } catch { return sendReply(message, { chat_id: chatId, text: 'علاقه‌مندی‌ها فعلاً در دسترس نیست.', reply_markup: keyboard }); }
   }
   if (!text || text.startsWith('/')) return sendReply(message, { chat_id: chatId, text: 'برای شروع /start را بفرست یا یک تبدیل مثل 100 USD to EUR وارد کن.', reply_markup: keyboard });
+  let query = null;
   try {
-    const query = parseConversionQuery(text, { registry, defaultTarget: await preferredTarget(message.from?.id) });
+    query = parseConversionQuery(text, { registry, defaultTarget: await preferredTarget(message.from?.id) });
     await discoverUnknownAssets([query.source, query.target]);
     const ambiguous = [query.source, query.target].find((value) => registry.matches(value).length > 1);
     if (ambiguous) return isGroupMessage(message) ? null : sendReply(message, { chat_id: chatId, text: `برای «${ambiguous}» چند دارایی پیدا شد. لطفاً نام کامل یا CoinGecko ID را وارد کن.\n\n${registry.matches(ambiguous).slice(0, 8).map((item, index) => `${index + 1}. ${item.name} (${item.symbol})${item.network ? ` — ${item.network}` : ''}`).join('\n')}`, reply_markup: keyboard });
@@ -143,7 +147,7 @@ export default async function (message) {
       const session = message.from?.id ? await loadSession(message.from.id) : null;
       if (session) { const guided = await guidedStep(message, text, session); if (guided) return guided; }
     } catch { /* fall through to a safe user-facing error */ }
-    if (isGroupMessage(message)) return;
+    if (isGroupMessage(message)) return query ? sendReply(message, { chat_id: chatId, text: 'نرخ این تبدیل فعلاً در دسترس نیست؛ دوباره تلاش کن.', reply_markup: keyboard }) : undefined;
     return sendReply(message, { chat_id: chatId, text: error?.message || 'امکان دریافت نرخ وجود ندارد. دوباره تلاش کن.', reply_markup: /تومان/.test(error?.message || '') ? unavailableTargetKeyboard : keyboard });
   }
 }
