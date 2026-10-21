@@ -5,9 +5,15 @@ const MAGNITUDES = new Map([
   ['هزار', ['thousand', '1000']], ['thousand', ['thousand', '1000']], ['k', ['thousand', '1000']], ['کیلو', ['thousand', '1000']], ['hezar', ['thousand', '1000']],
   ['میلیون', ['million', '1000000']], ['million', ['million', '1000000']], ['milion', ['million', '1000000']], ['milyon', ['million', '1000000']], ['m', ['million', '1000000']],
   ['میلیارد', ['billion', '1000000000']], ['billion', ['billion', '1000000000']], ['milyard', ['billion', '1000000000']], ['milliard', ['billion', '1000000000']], ['b', ['billion', '1000000000']],
+  ['همت', ['همت', '1000000000000']], ['hmt', ['همت', '1000000000000']],
   ['تریلیون', ['trillion', '1000000000000']], ['trillion', ['trillion', '1000000000000']], ['trilyon', ['trillion', '1000000000000']], ['t', ['trillion', '1000000000000']],
   ['کوادریلیون', ['quadrillion', '1000000000000000']], ['quadrillion', ['quadrillion', '1000000000000000']], ['quadrilion', ['quadrillion', '1000000000000000']], ['q', ['quadrillion', '1000000000000000']],
 ]);
+const NUMBER_WORDS = new Map([
+  ['صفر', 0], ['یک', 1], ['یك', 1], ['یه', 1], ['دو', 2], ['سه', 3], ['چهار', 4], ['پنج', 5], ['شش', 6], ['هفت', 7], ['هشت', 8], ['نه', 9], ['ده', 10], ['یازده', 11], ['دوازده', 12], ['سیزده', 13], ['چهارده', 14], ['پانزده', 15], ['شانزده', 16], ['هفده', 17], ['هجده', 18], ['نوزده', 19], ['بیست', 20], ['سی', 30], ['چهل', 40], ['پنجاه', 50], ['شصت', 60], ['هفتاد', 70], ['هشتاد', 80], ['نود', 90], ['دویست', 200], ['سیصد', 300], ['چهارصد', 400], ['پانصد', 500], ['ششصد', 600], ['هفتصد', 700], ['هشتصد', 800], ['نهصد', 900],
+  ['zero', 0], ['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9], ['ten', 10], ['eleven', 11], ['twelve', 12], ['thirteen', 13], ['fourteen', 14], ['fifteen', 15], ['sixteen', 16], ['seventeen', 17], ['eighteen', 18], ['nineteen', 19], ['twenty', 20], ['thirty', 30], ['forty', 40], ['fifty', 50], ['sixty', 60], ['seventy', 70], ['eighty', 80], ['ninety', 90],
+]);
+const HUNDRED_WORDS = new Set(['صد', 'hundred']);
 const IGNORABLE = new Set(['price', 'rate', 'today', 'now', 'please', 'of', 'the', 'is', 'چنده', 'چند', 'شده', 'امروز', 'الان', 'لطفا', 'لطفاً', 'قیمت', 'نرخ']);
 const NUMBER = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)';
 
@@ -23,6 +29,21 @@ function magnitudeAt(parts, index) {
 function checked(value) {
   if (value.toString().replace(/[-.]/g, '').length > 1000) throw new Error('مقدار عددی بیش از حد بزرگ است');
   return value;
+}
+function parseWordAmount(parts) {
+  let total = Decimal.zero(); let current = Decimal.zero(); let consumed = 0; let sawNumber = false; let magnitude = null;
+  for (; consumed < parts.length; consumed += 1) {
+    const part = parts[consumed];
+    if (NUMBER_WORDS.has(part)) { current = current.add(NUMBER_WORDS.get(part)); sawNumber = true; continue; }
+    if (HUNDRED_WORDS.has(part)) { current = (current.isPositive() ? current : Decimal.one()).mul(100); sawNumber = true; continue; }
+    if ((part === 'and' || part === 'و') && sawNumber) continue;
+    const scale = MAGNITUDES.get(part);
+    if (scale && !sawNumber && consumed === 0) { total = total.add(scale[1]); sawNumber = true; magnitude = scale[0]; continue; }
+    if (scale && sawNumber) { total = total.add((current.isPositive() ? current : Decimal.one()).mul(scale[1])); current = Decimal.zero(); magnitude = scale[0]; continue; }
+    break;
+  }
+  if (!sawNumber) return null;
+  return { amount: checked(total.add(current)), count: consumed, magnitude };
 }
 function cleanRequestWords(parts) {
   let result = parts.slice();
@@ -49,7 +70,9 @@ function parseAsset(value, registry, role) {
 function parseSide(value, registry, role) {
   const parts = cleanRequestWords(tokens(value)); if (!parts.length) throw new Error('درخواست تبدیل خالی است');
   let amount = Decimal.one(); let magnitude = null; let index = parts.findIndex((part) => new RegExp(`^${NUMBER}$`, 'u').test(part) || new RegExp(`^${NUMBER}([kmbtq])$`, 'iu').test(part));
-  if (index >= 0) {
+  const wordAmount = index < 0 ? parseWordAmount(parts) : null;
+  if (wordAmount) { amount = wordAmount.amount; magnitude = wordAmount.magnitude; index = wordAmount.count; }
+  else if (index >= 0) {
     const compact = parts[index].match(new RegExp(`^(${NUMBER})([kmbtq])$`, 'iu')); amount = Decimal.parse(compact ? compact[1] : parts[index]); index += 1;
     const compactMagnitude = compact && MAGNITUDES.get(compact[2].toLowerCase());
     const firstMagnitude = compactMagnitude ? { label: compactMagnitude[0], scale: Decimal.parse(compactMagnitude[1]), count: 0 } : magnitudeAt(parts, index);
@@ -60,14 +83,16 @@ function parseSide(value, registry, role) {
     }
   } else index = 0;
   if (!amount.isPositive()) throw new Error('مقدار باید بزرگ‌تر از صفر باشد');
-  return { amount, asset: parseAsset(parts.slice(index).join(' '), registry, role), magnitude };
+  const assetText = parts.slice(index).join(' ');
+  const asset = assetText ? parseAsset(assetText, registry, role) : magnitude === 'همت' ? parseAsset('IRT', registry, role) : parseAsset(assetText, registry, role);
+  if (magnitude === 'همت' && asset.id !== 'IRT') throw new Error('همت واحد تومان است؛ برای تبدیل بنویس «۲ همت به دلار».');
+  return { amount, asset, magnitude };
 }
 function splitConnector(text) { const match = text.match(/\s+(?:to|in|به)\s+|\s*→\s*|\s*->\s*/iu); return match ? [text.slice(0, match.index), text.slice(match.index + match[0].length)] : null; }
 
 export function parseConversionQuery(input, { registry = createAssetRegistry(), defaultTarget = 'IRT' } = {}) {
   const originalInput = String(input ?? ''); if (originalInput.length > 200) throw new Error('درخواست بیش از حد طولانی است'); const text = normalize(originalInput); if (!text) throw new Error('درخواست تبدیل خالی است');
   const sides = splitConnector(text);
-  if (sides && !new RegExp(NUMBER, 'u').test(sides[0])) throw new Error('مقدار مبدأ مشخص نیست. نمونه: 100 USD to EUR');
   const sourceSide = parseSide(sides ? sides[0] : text, registry, 'source'); const targetSide = sides ? parseAsset(sides[1], registry, 'target') : parseAsset(defaultTarget, registry, 'target');
   return { intent: 'CONVERT', amount: sourceSide.amount, amountString: sourceSide.amount.toString(), source: sourceSide.asset.id, target: targetSide.id, sourceAssetId: sourceSide.asset.id, targetAssetId: targetSide.id, targetWasDefaulted: !sides, magnitude: sourceSide.magnitude, originalInput, raw: text };
 }

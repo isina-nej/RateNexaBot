@@ -5,6 +5,7 @@ import { fetchCryptoUsdPrices } from './providers/coingecko.js';
 
 const defaultFiatFetcher = (codes) => fetchFiatUsdPrices(codes);
 const defaultCryptoFetcher = (ids, options) => fetchCryptoUsdPrices(ids, options);
+const defaultIrtFetcher = async () => { throw new Error('نرخ بازار آزاد تومان در دسترس نیست'); };
 
 export function createMemoryRateCache(initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -15,7 +16,7 @@ export function createMemoryRateCache(initial = {}) {
   };
 }
 
-export function createConversionEngine({ registry = createAssetRegistry(), cache = createMemoryRateCache(), fiatFetcher = defaultFiatFetcher, cryptoFetcher = defaultCryptoFetcher, cryptoApiKey = '', beforeFetch = async () => {}, now = () => Date.now() } = {}) {
+export function createConversionEngine({ registry = createAssetRegistry(), cache = createMemoryRateCache(), fiatFetcher = defaultFiatFetcher, cryptoFetcher = defaultCryptoFetcher, irtFetcher = defaultIrtFetcher, cryptoApiKey = '', beforeFetch = async () => {}, now = () => Date.now() } = {}) {
   const sleep = (ms) => typeof setTimeout === 'function' ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
   async function loadGroup(missing, fetcher, lockKey, ttl, fetchOptions = undefined, provider = 'unknown') {
     if (!missing.length) return new Map();
@@ -53,23 +54,23 @@ export function createConversionEngine({ registry = createAssetRegistry(), cache
   async function convert({ amount, source, target }) {
     const sourceAsset = registry.resolve(source);
     const targetAsset = registry.resolve(target);
-    if (source === 'IRT' || target === 'IRT' || sourceAsset?.id === 'IRT' || targetAsset?.id === 'IRT') {
-      throw new Error('نرخ معتبر تومان بازار آزاد فعلاً در دسترس نیست؛ نرخ رسمی ریال جایگزین نمی‌شود.');
-    }
     if (!sourceAsset || !targetAsset || !sourceAsset.isActive || !targetAsset.isActive) throw new Error('دارایی پشتیبانی نمی‌شود');
     const value = Decimal.from(amount);
     if (!value.isPositive()) throw new Error('مقدار باید بزرگ‌تر از صفر باشد');
-    if (sourceAsset.id === targetAsset.id) return { amount: value.toString(), result: value.toString(), source: sourceAsset, target: targetAsset, sourceRate: '1', targetRate: '1', isStale: false, fetchedAt: now(), providerUpdatedAt: [] };
-
     const ids = [sourceAsset, targetAsset];
-    const cached = await Promise.all(ids.map(async (asset) => [asset.id, await cache.get(asset.id)]));
+    const tomanAsset = registry.resolve('IRT');
+    const displayAssets = sourceAsset.id === 'IRT' || targetAsset.id === 'IRT' || !tomanAsset ? ids : [...ids, tomanAsset];
+    const uniqueDisplayAssets = [...new Map(displayAssets.map((asset) => [asset.id, asset])).values()];
+    const cached = await Promise.all(uniqueDisplayAssets.map(async (asset) => [asset.id, await cache.get(asset.id)]));
     const rates = new Map(cached.filter(([, rate]) => rate).map(([id, rate]) => [id, rate]));
     if (ids.some((asset) => asset.id === 'USD')) rates.set('USD', { usdPrice: '1', provider: 'internal', providerUpdatedAt: null, fetchedAt: now(), expiresAt: Number.MAX_SAFE_INTEGER, isStale: false });
-    const missing = ids.filter((asset) => !rates.has(asset.id));
-    const fiatMissing = missing.filter((asset) => asset.assetType === 'FIAT');
+    const missing = uniqueDisplayAssets.filter((asset) => asset.id !== 'IRR' && !rates.has(asset.id));
+    const iranMissing = missing.filter((asset) => asset.id === 'IRT');
+    const fiatMissing = missing.filter((asset) => asset.assetType === 'FIAT' && asset.id !== 'IRT');
     const cryptoMissing = missing.filter((asset) => asset.assetType === 'CRYPTO' || asset.assetType === 'STABLECOIN');
     const requests = [
       loadGroup(fiatMissing, fiatFetcher, `rates:fiat:${fiatMissing.map((asset) => asset.symbol).sort().join(',')}`, 86_400_000, undefined, 'frankfurter'),
+      loadGroup(iranMissing, irtFetcher, 'rates:iran-free:USD_IRR_FREE', 1_800_000, undefined, 'iran-market'),
       loadGroup(cryptoMissing, cryptoFetcher, `rates:crypto:${cryptoMissing.map((asset) => asset.providerId).sort().join(',')}`, 60_000, { apiKey: cryptoApiKey }, 'coingecko'),
     ];
     const responses = await Promise.allSettled(requests);
@@ -77,12 +78,22 @@ export function createConversionEngine({ registry = createAssetRegistry(), cache
       if (response.status === 'rejected') throw response.reason;
       for (const [key, value] of response.value) rates.set(key, value);
     }
+    if (!rates.has('IRR') && rates.has('IRT')) {
+      const tomanRate = Decimal.from(rates.get('IRT').usdPrice);
+      rates.set('IRR', { ...rates.get('IRT'), assetId: 'IRR', symbol: 'IRR', usdPrice: tomanRate.div(10, 40).toString(), provider: 'iran-market-derived' });
+    }
     for (const asset of ids) { const rate = rates.get(asset.id); if (!rate) throw new Error(`نرخ ${asset.symbol} موجود نیست`); }
     const sourceRate = Decimal.from(rates.get(sourceAsset.id).usdPrice);
     const targetRate = Decimal.from(rates.get(targetAsset.id).usdPrice);
+    const tomanEntry = rates.get('IRT');
+    if (!tomanEntry) throw new Error('نرخ تومان موجود نیست');
+    const tomanRate = Decimal.from(tomanEntry.usdPrice);
     if (!sourceRate.isPositive() || !targetRate.isPositive()) throw new Error('نرخ دریافتی نامعتبر است');
     const result = value.mul(sourceRate).div(targetRate, 40);
-    return { amount: value.toString(), result: result.toString(), source: sourceAsset, target: targetAsset, sourceRate: sourceRate.toString(), targetRate: targetRate.toString(), isStale: Boolean(rates.get(sourceAsset.id).isStale || rates.get(targetAsset.id).isStale), fetchedAt: Math.max(rates.get(sourceAsset.id).fetchedAt || 0, rates.get(targetAsset.id).fetchedAt || 0), providerUpdatedAt: [rates.get(sourceAsset.id).providerUpdatedAt, rates.get(targetAsset.id).providerUpdatedAt].filter(Boolean) };
+    if (!tomanRate.isPositive()) throw new Error('نرخ تومان دریافتی نامعتبر است');
+    const sourceTomanRate = sourceRate.div(tomanRate, 40);
+    const providerUpdatedAt = uniqueDisplayAssets.map((asset) => rates.get(asset.id)?.providerUpdatedAt).filter(Boolean);
+    return { amount: value.toString(), result: sourceAsset.id === targetAsset.id ? value.toString() : result.toString(), source: sourceAsset, target: targetAsset, sourceRate: sourceRate.toString(), targetRate: targetRate.toString(), sourceTomanRate: sourceTomanRate.toString(), isStale: uniqueDisplayAssets.some((asset) => rates.get(asset.id)?.isStale), fetchedAt: Math.max(...uniqueDisplayAssets.map((asset) => rates.get(asset.id)?.fetchedAt || 0)), providerUpdatedAt };
   }
   return { convert };
 }

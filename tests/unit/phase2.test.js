@@ -53,8 +53,16 @@ for (const [input, source, target] of [['١٠ USD → EUR', 'USD', 'EUR'], ['100
   test(`parser supports ${input}`, () => { const result = parseConversionQuery(input); assert.equal(result.source, source); assert.equal(result.target, target); });
 }
 
-test('parser rejects malformed or empty conversion text', () => {
-  assert.throws(() => parseConversionQuery('USD to EUR'));
+test('parser defaults amount to one when a connector has no amount', () => {
+  for (const [input, source, target] of [['USD to EUR', 'USD', 'EUR'], ['دلار به ریال ایران', 'USD', 'IRR'], ['دلار به ریال', 'USD', 'IRR'], ['دلار به تومان', 'USD', 'IRT'], ['دلار به تومن', 'USD', 'IRT']]) {
+    const result = parseConversionQuery(input);
+    assert.equal(result.amountString, '1');
+    assert.equal(result.source, source);
+    assert.equal(result.target, target);
+  }
+});
+
+test('parser still rejects malformed or empty conversion text', () => {
   assert.throws(() => parseConversionQuery('100 USD EUR'));
 });
 
@@ -73,7 +81,7 @@ test('memory lease prevents duplicate refresh and recovers expired leases', asyn
 });
 
 test('engine uses cache hits without provider calls', async () => {
-  const cache = createMemoryRateCache({ USD: { usdPrice: '1', expiresAt: Date.now() + 10000 }, EUR: { usdPrice: '2', expiresAt: Date.now() + 10000 } });
+  const cache = createMemoryRateCache({ USD: { usdPrice: '1', expiresAt: Date.now() + 10000 }, EUR: { usdPrice: '2', expiresAt: Date.now() + 10000 }, IRT: { usdPrice: '0.000004', expiresAt: Date.now() + 10000 } });
   let calls = 0;
   const engine = createConversionEngine({ cache, fiatFetcher: async () => { calls += 1; return new Map(); } });
   assert.equal((await engine.convert({ amount: '3', source: 'EUR', target: 'USD' })).result, '6');
@@ -96,7 +104,7 @@ test('engine shares a refresh lease across concurrent conversions', async () => 
     releaseLease: leaseStore.release,
   };
   let calls = 0;
-  const engine = createConversionEngine({ cache, fiatFetcher: async () => { calls += 1; await new Promise((resolve) => setTimeout(resolve, 10)); return new Map([['EUR', { usdPrice: '2', provider: 'test' }]]); } });
+  const engine = createConversionEngine({ cache, fiatFetcher: async () => { calls += 1; await new Promise((resolve) => setTimeout(resolve, 10)); return new Map([['EUR', { usdPrice: '2', provider: 'test' }]]); }, irtFetcher: async () => new Map([['IRT', { usdPrice: '0.000004', provider: 'test' }]]) });
   await Promise.all([engine.convert({ amount: '1', source: 'EUR', target: 'USD' }), engine.convert({ amount: '1', source: 'EUR', target: 'USD' })]);
   assert.equal(calls, 1);
 });

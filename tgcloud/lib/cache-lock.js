@@ -1,8 +1,7 @@
 function token() { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`; }
-async function sdkDb() { return import('sdk/db'); }
 
-export async function acquireCacheLease(cacheKey, { leaseMs = 5000, now = Date.now } = {}) {
-  const { db, sql } = await sdkDb();
+export async function acquireCacheLease(cacheKey, { leaseMs = 5000, now = Date.now, db, sql } = {}) {
+  if (!db || !sql) throw new Error('Database lease store is unavailable');
   const leaseToken = token();
   const timestamp = now();
   const result = await db.run(sql`INSERT INTO cache_locks (cache_key, lease_token, lease_expires_at, updated_at)
@@ -12,15 +11,15 @@ export async function acquireCacheLease(cacheKey, { leaseMs = 5000, now = Date.n
   return result.rowsAffected === 1 ? { cacheKey, leaseToken, leaseExpiresAt: timestamp + leaseMs } : null;
 }
 
-export async function isCacheLeaseOwner(cacheKey, leaseToken, { now = Date.now } = {}) {
-  const { db, sql } = await sdkDb();
+export async function isCacheLeaseOwner(cacheKey, leaseToken, { now = Date.now, db, sql } = {}) {
+  if (!db || !sql) throw new Error('Database lease store is unavailable');
   const row = await db.get(sql`SELECT lease_token, lease_expires_at FROM cache_locks WHERE cache_key = ${cacheKey}`);
   return Boolean(row && row.lease_token === leaseToken && row.lease_expires_at > now());
 }
 
-export async function releaseCacheLease(lease) {
+export async function releaseCacheLease(lease, { db, sql } = {}) {
   if (!lease) return false;
-  const { db, sql } = await sdkDb();
+  if (!db || !sql) throw new Error('Database lease store is unavailable');
   const result = await db.run(sql`DELETE FROM cache_locks WHERE cache_key = ${lease.cacheKey} AND lease_token = ${lease.leaseToken}`);
   return result.rowsAffected === 1;
 }

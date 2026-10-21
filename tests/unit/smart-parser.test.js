@@ -10,6 +10,9 @@ for (const [input, amount, source, target] of [
   ['دلار', '1', 'USD', 'IRT'], ['USD', '1', 'USD', 'IRT'], ['dolar', '1', 'USD', 'IRT'], ['$','1', 'USD', 'IRT'],
   ['۵۰۰ یورو', '500', 'EUR', 'IRT'], ['2 bitcoin', '2', 'BTC', 'IRT'], ['0.05 ETH', '0.05', 'ETH', 'IRT'],
   ['200 million USD', '200000000', 'USD', 'IRT'], ['۲۰۰ میلیون دلار', '200000000', 'USD', 'IRT'],
+  ['یک میلیون دلار', '1000000', 'USD', 'IRT'], ['one million dollars', '1000000', 'USD', 'IRT'],
+  ['میلیون دلار', '1000000', 'USD', 'IRT'], ['billion USD', '1000000000', 'USD', 'IRT'],
+  ['۲ همت', '2000000000000', 'IRT', 'IRT'], ['۲ همت تومان', '2000000000000', 'IRT', 'IRT'], ['همت تومان', '1000000000000', 'IRT', 'IRT'],
   ['2.5 billion USDT', '2500000000', 'USDT', 'IRT'], ['۲.۵ میلیارد تتر', '2500000000', 'USDT', 'IRT'],
   ['500k BTC', '500000', 'BTC', 'IRT'], ['1.2m EUR', '1200000', 'EUR', 'IRT'], ['۱.۵ تریلیون ین', '1500000000000', 'JPY', 'IRT'],
   ['200 milion dolar', '200000000', 'USD', 'IRT'], ['۲۰۰ هزار دلار', '200000', 'USD', 'IRT'],
@@ -65,8 +68,15 @@ test('natural aliases and price questions default to IRT', () => {
 test('TON, Toman, USD and USDT remain distinct assets', () => {
   assert.equal(parse('TON').source, 'TON');
   assert.equal(parse('تومان').source, 'IRT');
+  assert.equal(parse('تومن').source, 'IRT');
+  assert.equal(parse('ریال').source, 'IRR');
   assert.equal(parse('USD').source, 'USD');
   assert.equal(parse('USDT').source, 'USDT');
+});
+
+test('common Iraqi dinar names resolve to IQD', () => {
+  assert.equal(parse('دینار').source, 'IQD');
+  assert.equal(parse('دینار عراق').source, 'IQD');
 });
 
 test('large Persian amount can explicitly target USD', () => {
@@ -77,7 +87,14 @@ test('large Persian amount can explicitly target USD', () => {
   assert.equal(result.targetWasDefaulted, false);
 });
 
+test('hemّت is a toman unit and needs a connector for dollar conversion', () => {
+  const result = parse('۲ همت به دلار');
+  assert.equal(result.source, 'IRT');
+  assert.equal(result.target, 'USD');
+  assert.throws(() => parse('۲ همت دلار'), /همت واحد تومان/);
+});
+
 test('missing IRT provider is explicit and never falls back to IRR', async () => {
   const engine = createConversionEngine({ registry: createAssetRegistry() });
-  await assert.rejects(() => engine.convert({ amount: '1', source: 'USD', target: 'IRT' }), /نرخ معتبر تومان/);
+  await assert.rejects(() => engine.convert({ amount: '1', source: 'USD', target: 'IRT' }), /بازار آزاد تومان/);
 });

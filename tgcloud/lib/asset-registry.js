@@ -1,8 +1,9 @@
 const FIAT = [
-  ['USD', 'US Dollar', 'دلار', ['usd', 'dollar', 'dolar', 'dollar usd', 'us dollar', '$', 'دلار آمریکا', 'دلار امریکا']], ['EUR', 'Euro', 'یورو', ['eur', 'euro', 'yuro', '€']], ['GBP', 'British Pound', 'پوند', ['gbp', 'pound', 'sterling']],
+  ['USD', 'US Dollar', 'دلار', ['usd', 'dollar', 'dollars', 'dolar', 'dollar usd', 'us dollar', '$', 'دلار آمریکا', 'دلار امریکا']], ['EUR', 'Euro', 'یورو', ['eur', 'euro', 'euros', 'yuro', '€']], ['GBP', 'British Pound', 'پوند', ['gbp', 'pound', 'pounds', 'sterling']],
   ['JPY', 'Japanese Yen', 'ین', ['jpy', 'yen', 'ین ژاپن']], ['CAD', 'Canadian Dollar', 'دلار کانادا', ['cad', 'canadian dollar']], ['AUD', 'Australian Dollar', 'دلار استرالیا', ['aud', 'australian dollar']],
   ['CHF', 'Swiss Franc', 'فرانک', ['chf', 'swiss franc']], ['CNY', 'Chinese Yuan', 'یوان', ['cny', 'yuan', 'renminbi']], ['TRY', 'Turkish Lira', 'لیر', ['try', 'lira']],
   ['INR', 'Indian Rupee', 'روپیه', ['inr', 'rupee']], ['AED', 'UAE Dirham', 'درهم', ['aed', 'dirham', 'درهم امارات']], ['SAR', 'Saudi Riyal', 'ریال سعودی', ['sar']],
+  ['IQD', 'Iraqi Dinar', 'دینار عراق', ['iqd', 'iraqi dinar', 'دینار عراقی', 'دینار']],
 ];
 const CRYPTO = [
   ['bitcoin', 'BTC', 'Bitcoin', 'بیت کوین', ['btc', 'bitcoin', 'bit coin', 'bitkoin', 'بیتکوین', 'بیت‌کوین', '₿']], ['ethereum', 'ETH', 'Ethereum', 'اتریوم', ['eth', 'ethereum']],
@@ -18,8 +19,8 @@ export function defaultAssets() {
   return [
     ...FIAT.map(([symbol, name, localizedName, aliases]) => asset({ id: symbol, symbol, name, localizedName, aliases, assetType: 'FIAT' })),
     ...CRYPTO.map(([id, symbol, name, localizedName, aliases]) => asset({ id, providerId: id, symbol, name, localizedName, aliases, assetType: ['USDT', 'USDC', 'DAI'].includes(symbol) ? 'STABLECOIN' : 'CRYPTO' })),
-    asset({ id: 'IRR', symbol: 'IRR', name: 'Iranian Rial', localizedName: 'ریال', aliases: ['rial', 'ریال رسمی'], assetType: 'FIAT', isActive: false, isSupported: false }),
-    asset({ id: 'IRT', symbol: 'IRT', name: 'Iranian Toman', localizedName: 'تومان', aliases: ['toman'], assetType: 'FIAT', isActive: false, isSupported: false }),
+    asset({ id: 'IRR', symbol: 'IRR', name: 'Iranian Rial', localizedName: 'ریال', aliases: ['rial', 'iranian rial', 'ریال ایران', 'ریال رسمی'], assetType: 'FIAT' }),
+    asset({ id: 'IRT', symbol: 'IRT', name: 'Iranian Toman', localizedName: 'تومان', aliases: ['toman', 'تومن', 'تومان ایران', 'تومان بازار آزاد'], assetType: 'FIAT' }),
   ];
 }
 

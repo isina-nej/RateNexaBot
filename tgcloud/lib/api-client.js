@@ -1,4 +1,4 @@
-const ALLOWED_HOSTS = new Set(['api.frankfurter.dev', 'api.coingecko.com', 'pro-api.coingecko.com']);
+const ALLOWED_HOSTS = new Set(['api.frankfurter.dev', 'api.coingecko.com', 'pro-api.coingecko.com', 'raw.githubusercontent.com']);
 const delay = (ms) => typeof setTimeout === 'function' ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
 
 export async function getJson(url, { headers = {}, timeoutMs = 8000, retries = 1, requester = globalThis.fetch } = {}) {
